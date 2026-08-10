@@ -6,7 +6,6 @@ An enterprise-grade monorepo ticketing and workflow management platform featurin
 
 This monorepo is managed with [Turborepo](https://turbo.build/) and structured into distinct microservices and shared packages:
 
-```text
 ├── apps/
 │   ├── web/          # Next.js 16 (React 19, Tailwind CSS, Radix UI) Frontend
 │   ├── api/          # NestJS (Node.js/TypeScript) REST API Gateway
@@ -15,14 +14,13 @@ This monorepo is managed with [Turborepo](https://turbo.build/) and structured i
 ├── packages/
 │   └── database/     # Prisma ORM schema, migrations, and seed data (PostgreSQL)
 └── docker-compose.yml # Infrastructure orchestration (RabbitMQ + PostgreSQL)
-```
 
 ## ✨ Key Features
 
-- **Role-Based Access Control (RBAC):** Multi-tier permissions (`EMPLOYEE`, `MANAGER`, `HR`, `DEPARTMENT_OWNER`, `HIGHER_AUTHORITY`, `ADMIN`).
+- **Role-Based Access Control (RBAC):** Multi-tier permissions (EMPLOYEE, MANAGER, HR, DEPARTMENT_OWNER, HIGHER_AUTHORITY, ADMIN).
 - **Dynamic Workflow Engine:** Configurable approval chains per ticket type with audit trails.
 - **Automated Medical OCR:** Python microservice using EasyOCR & keyword heuristics to auto-verify attachments.
-- **Asynchronous Task Processing:** Message broker queues built on RabbitMQ (`amqplib` & `pika`).
+- **Asynchronous Task Processing:** Message broker queues built on RabbitMQ (amqplib & pika).
 - **Modern Dashboard & Analytics:** Real-time metrics visualization with Recharts & Framer Motion animations.
 
 ## 🛠️ Tech Stack
@@ -45,33 +43,27 @@ This monorepo is managed with [Turborepo](https://turbo.build/) and structured i
 
 Spin up PostgreSQL and RabbitMQ using Docker:
 
-```bash
 docker compose up -d
-```
 
-- **PostgreSQL:** `localhost:5432` (User: `postgres`, Password: `postgres`, Database: `ticketing`)
-- **RabbitMQ Management Console:** `http://localhost:15672` (User: `guest`, Password: `guest`)
+- **PostgreSQL:** localhost:5432 (User: postgres, Password: postgres, Database: ticketing)
+- **RabbitMQ Management Console:** http://localhost:15672 (User: guest, Password: guest)
 
 ### 2. Database Setup
 
-```bash
 # Navigate to database package
 cd packages/database
 
 # Run Prisma migrations & seed initial data
 npx prisma db push
 npx prisma db seed
-```
 
 ### 3. Run Development Servers
 
 From the root directory:
 
-```bash
 npm run dev
-```
 
 This starts all applications concurrently using Turborepo:
-- **Web Portal:** `http://localhost:3000`
-- **Backend API:** `http://localhost:3001`
-- **OCR Microservice:** `python apps/ocr-service/main.py`
+- **Web Portal:** http://localhost:3000
+- **Backend API:** http://localhost:3001
+- **OCR Microservice:** python apps/ocr-service/main.py
