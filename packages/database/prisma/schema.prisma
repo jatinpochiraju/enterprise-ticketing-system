@@ -1,0 +1,285 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ---------------------------------------------
+// USER & RBAC
+// ---------------------------------------------
+
+enum RoleName {
+  EMPLOYEE
+  MANAGER
+  HR
+  DEPARTMENT_OWNER
+  HIGHER_AUTHORITY
+  ADMIN
+}
+
+model User {
+  id             String    @id @default(cuid())
+  email          String    @unique
+  passwordHash   String
+  firstName      String
+  lastName       String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  isActive       Boolean   @default(true)
+
+  // Relations
+  departmentId   String?
+  department     Department? @relation(fields: [departmentId], references: [id])
+  
+  roles          UserRole[]
+  sessions       Session[]
+  loginAttempts  LoginAttempt[]
+  
+  ticketsCreated Ticket[]       @relation("CreatedTickets")
+  ticketsAssigned Ticket[]      @relation("AssignedTickets")
+  comments       TicketComment[]
+  approvals      Approval[]
+  notifications  Notification[]
+  auditLogs      AuditLog[]     @relation("UserAuditLogs")
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  name        RoleName @unique
+  description String?
+  
+  users       UserRole[]
+  permissions RolePermission[]
+}
+
+model UserRole {
+  userId String
+  roleId String
+
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+}
+
+model Permission {
+  id          String   @id @default(cuid())
+  action      String   @unique // e.g., "ticket:create", "ticket:approve"
+  description String?
+  
+  roles       RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model Department {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  
+  users       User[]
+  tickets     Ticket[] @relation("DepartmentTickets")
+}
+
+// ---------------------------------------------
+// TICKETS & WORKFLOWS
+// ---------------------------------------------
+
+enum TicketStatus {
+  OPEN
+  PENDING_MANAGER
+  PENDING_HR
+  PENDING_DEPARTMENT
+  PENDING_HIGHER_AUTHORITY
+  APPROVED
+  REJECTED
+  RESOLVED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model TicketType {
+  id          String   @id @default(cuid())
+  name        String   @unique // e.g., "Equipment Request", "Leave Request"
+  description String?
+  
+  tickets     Ticket[]
+  workflows   Workflow[] // A specific ticket type triggers a specific workflow
+}
+
+model Ticket {
+  id              String       @id @default(cuid())
+  title           String
+  description     String
+  status          TicketStatus @default(OPEN)
+  priority        Priority     @default(MEDIUM)
+  isAnonymous     Boolean      @default(false)
+  ocrVerified     Boolean      @default(false)
+  ocrSummary      String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  
+  typeId          String
+  type            TicketType   @relation(fields: [typeId], references: [id])
+
+  creatorId       String
+  creator         User         @relation("CreatedTickets", fields: [creatorId], references: [id])
+  
+  assigneeId      String?
+  assignee        User?        @relation("AssignedTickets", fields: [assigneeId], references: [id])
+
+  departmentId    String?
+  department      Department?  @relation("DepartmentTickets", fields: [departmentId], references: [id])
+  
+  slaId           String?      @unique
+  sla             SLA?         @relation(fields: [slaId], references: [id])
+
+  comments        TicketComment[]
+  attachments     Attachment[]
+  approvals       Approval[]
+  auditLogs       AuditLog[]   @relation("TicketAuditLogs")
+}
+
+model TicketComment {
+  id        String   @id @default(cuid())
+  content   String
+  createdAt DateTime @default(now())
+  
+  ticketId  String
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id])
+}
+
+model Attachment {
+  id        String   @id @default(cuid())
+  filename  String
+  url       String
+  mimetype  String
+  size      Int
+  createdAt DateTime @default(now())
+
+  ticketId  String
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+}
+
+model Workflow {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+
+  typeId      String
+  type        TicketType @relation(fields: [typeId], references: [id])
+
+  steps       WorkflowStep[]
+}
+
+model WorkflowStep {
+  id          String   @id @default(cuid())
+  order       Int
+  roleNeeded  RoleName // The role required to approve this step
+  
+  workflowId  String
+  workflow    Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  
+  approvals   Approval[]
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Approval {
+  id             String         @id @default(cuid())
+  status         ApprovalStatus @default(PENDING)
+  comments       String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  ticketId       String
+  ticket         Ticket         @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  workflowStepId String
+  workflowStep   WorkflowStep   @relation(fields: [workflowStepId], references: [id])
+
+  approverId     String?        // The user who actually approved/rejected
+  approver       User?          @relation(fields: [approverId], references: [id])
+}
+
+model SLA {
+  id               String   @id @default(cuid())
+  targetResolution DateTime
+  targetResponse   DateTime
+  isViolated       Boolean  @default(false)
+  
+  ticket           Ticket?
+}
+
+// ---------------------------------------------
+// SECURITY & OBSERVABILITY
+// ---------------------------------------------
+
+model Session {
+  id           String   @id @default(cuid())
+  refreshToken String   @unique
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+  
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model LoginAttempt {
+  id         String   @id @default(cuid())
+  ipAddress  String
+  successful Boolean
+  createdAt  DateTime @default(now())
+  
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  action    String
+  entity    String   // e.g., "TICKET", "USER"
+  entityId  String
+  details   Json?
+  createdAt DateTime @default(now())
+
+  userId    String?
+  user      User?    @relation("UserAuditLogs", fields: [userId], references: [id], onDelete: SetNull)
+
+  ticketId  String?
+  ticket    Ticket?  @relation("TicketAuditLogs", fields: [ticketId], references: [id], onDelete: SetNull)
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  type      String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}

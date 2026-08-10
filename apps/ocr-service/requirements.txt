@@ -1,0 +1,5 @@
+easyocr
+pika
+pillow
+psycopg2-binary
+requests
